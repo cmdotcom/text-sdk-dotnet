@@ -2,6 +2,8 @@
 using CM.Text.BusinessMessaging.Model;
 using CM.Text.BusinessMessaging.Model.MultiChannel;
 using FluentAssertions;
+using System.Net;
+using System.Text.Json;
 
 namespace CM.Text.Tests
 {
@@ -82,16 +84,117 @@ namespace CM.Text.Tests
             }";
 
 
-            var data = BusinessMessagingApi.GetTextApiResult(message);
+            var data = BusinessMessagingApi.GetTextApiResult(message, HttpStatusCode.OK);
 
             data.Should().NotBeNull();
             //Simple to check if all values survived our logic
+            data.httpStatusCode.Should().Be(HttpStatusCode.OK);
             data.details.Should().NotBeNull();
             data.details.First().reference.Should().Be("test-reference-1");
             data.details.First().status.Should().Be("Accepted");
             data.details.First().to.Should().Be("0031612345678");
             data.details.First().parts.Should().Be(1);
             data.details.First().details.Should().BeNull();
+        }
+
+        [TestMethod]
+        public void TestCallbackUrlPostBody()
+        {
+            var callbackUrl = "https://example.com/status-reports?id=123";
+            var message = new MessageBuilder("Message Text", "Sender_name", "Recipient_PhoneNumber")
+                .WithCallbackUrl(callbackUrl)
+                .Build();
+
+            var data = BusinessMessagingApi.GetHttpPostBody(Guid.NewGuid(), message);
+
+            using var document = JsonDocument.Parse(data);
+            var sentMessage = document.RootElement.GetProperty("messages").GetProperty("msg")[0];
+            sentMessage.GetProperty("callbackUrl").GetString().Should().Be(callbackUrl);
+        }
+
+        [TestMethod]
+        public void TestPostBodyWithoutCallbackUrl()
+        {
+            var message = new MessageBuilder("Message Text", "Sender_name", "Recipient_PhoneNumber").Build();
+
+            var data = BusinessMessagingApi.GetHttpPostBody(Guid.NewGuid(), message);
+
+            data.Should().NotContain("callbackUrl", "an unset callback URL should not be sent");
+        }
+
+        [TestMethod]
+        public void TestErrorResponseBodyKeepsHttpStatusCode()
+        {
+            string message = @"{
+                ""messages"": [],
+                ""details"": ""No account found for the given authentication"",
+                ""errorCode"": 101
+            }";
+
+            var data = BusinessMessagingApi.GetTextApiResult(message, HttpStatusCode.Unauthorized);
+
+            data.httpStatusCode.Should().Be(HttpStatusCode.Unauthorized);
+            data.statusCode.Should().Be(TextClientStatusCode.AuthenticationFailed);
+            data.details.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public void TestNonJsonErrorResponseBody()
+        {
+            var data = BusinessMessagingApi.GetTextApiResult("<html>Bad Gateway</html>", HttpStatusCode.BadGateway);
+
+            data.httpStatusCode.Should().Be(HttpStatusCode.BadGateway);
+            data.statusCode.Should().Be(TextClientStatusCode.Unknown);
+            data.statusMessage.Should().Contain("502");
+            data.details.Should().BeEmpty();
+        }
+
+        [TestMethod]
+        public void TestNonJsonSuccessResponseBodyStillThrows()
+        {
+            var act = () => BusinessMessagingApi.GetTextApiResult("not json", HttpStatusCode.OK);
+
+            act.Should().Throw<JsonException>();
+        }
+
+        [TestMethod]
+        public async Task TestSendMessageReturnsHttpStatusCode()
+        {
+            var handler = new StubHttpMessageHandler(HttpStatusCode.ServiceUnavailable, "Service Unavailable");
+            var client = new TextClient(Guid.NewGuid(), new HttpClient(handler), new Uri("https://localhost/v1.0/message"));
+            var message = new MessageBuilder("Message Text", "Sender_name", "Recipient_PhoneNumber")
+                .WithCallbackUrl("https://example.com/status-reports")
+                .Build();
+
+            var result = await client.SendMessageAsync(message);
+
+            result.httpStatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+            result.statusCode.Should().Be(TextClientStatusCode.Unknown);
+            handler.LastRequestBody.Should().Contain("\"callbackUrl\":\"https://example.com/status-reports\"");
+        }
+
+        private sealed class StubHttpMessageHandler : HttpMessageHandler
+        {
+            private readonly HttpStatusCode _statusCode;
+            private readonly string _content;
+
+            public StubHttpMessageHandler(HttpStatusCode statusCode, string content)
+            {
+                _statusCode = statusCode;
+                _content = content;
+            }
+
+            public string? LastRequestBody { get; private set; }
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+                CancellationToken cancellationToken)
+            {
+                LastRequestBody = request.Content == null
+                    ? null
+                    : await request.Content.ReadAsStringAsync(cancellationToken);
+
+                return new HttpResponseMessage(_statusCode) { Content = new StringContent(_content) };
+            }
         }
     }
 }

@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.13.0] - 2026-12-03
+### Added
+- `CallbackUrl` on `Message` and `WithCallbackUrl` on `MessageBuilder`, to send status reports of a message to its own URL
+- `httpStatusCode` on `TextClientResult`, with the HTTP status code of the gateway response
+
+### Changed
+- Error responses with a body that is not JSON (for example a 502 from a proxy) now return a `TextClientResult` with `statusCode` `Unknown` instead of throwing a `JsonException`
+
 ## [2.12.0] - 2025-08-01
 ### Updated
 - Updated dependencies and .NET version

@@ -75,6 +75,22 @@ namespace CM.Text.BusinessMessaging
         }
 
         /// <summary>
+        ///     Add a callback URL to the message. Status reports of this message are sent to this URL,
+        ///     instead of the status report URL configured on the account.
+        /// </summary>
+        /// <remarks>
+        ///     This only works when overriding the status report URL is enabled on your account.
+        ///     Contact CM.com support to enable it.
+        /// </remarks>
+        /// <param name="callbackUrl"></param>
+        /// <returns></returns>
+        public MessageBuilder WithCallbackUrl(string callbackUrl)
+        {
+            _message.CallbackUrl = callbackUrl;
+            return this;
+        }
+
+        /// <summary>
         ///     Add a validity period to the message.
         /// </summary>
         /// <remarks>
