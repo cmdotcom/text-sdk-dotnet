@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Text.Json;
 using CM.Text.BusinessMessaging.Model;
 
@@ -53,16 +54,38 @@ namespace CM.Text.BusinessMessaging
         ///     Transforms the BusinessMessageApi request result to TextClientResult.
         /// </summary>
         /// <param name="requestResultContent">Content of the request result.</param>
+        /// <param name="httpStatusCode">HTTP status code of the request result.</param>
         /// <returns></returns>
-        internal static TextClientResult GetTextApiResult(string requestResultContent)
+        internal static TextClientResult GetTextApiResult(string requestResultContent, HttpStatusCode httpStatusCode)
         {
-            var deserializedResponse = JsonSerializer.Deserialize<HttpResponseBody>(requestResultContent);
+            HttpResponseBody deserializedResponse;
+            try
+            {
+                deserializedResponse = JsonSerializer.Deserialize<HttpResponseBody>(requestResultContent);
+            }
+            catch (JsonException) when (!IsSuccessStatusCode(httpStatusCode))
+            {
+                // Error responses from proxies or load balancers in front of the gateway are often not JSON.
+                deserializedResponse = null;
+            }
+
+            if (deserializedResponse == null)
+            {
+                return new TextClientResult
+                {
+                    statusMessage = $"Unexpected response from the gateway (HTTP {(int) httpStatusCode})",
+                    statusCode = TextClientStatusCode.Unknown,
+                    httpStatusCode = httpStatusCode,
+                    details = Array.Empty<TextClientMessageDetail>()
+                };
+            }
 
             return new TextClientResult
             {
                 statusMessage = deserializedResponse.details,
                 statusCode = (TextClientStatusCode) deserializedResponse.errorCode,
-                details = deserializedResponse.messages.Select(
+                httpStatusCode = httpStatusCode,
+                details = (deserializedResponse.messages ?? Array.Empty<ResponseMessageDetail>()).Select(
                         message => new TextClientMessageDetail
                         {
                             reference = message.reference,
@@ -74,6 +97,11 @@ namespace CM.Text.BusinessMessaging
                     )
                     .ToArray()
             };
+        }
+
+        private static bool IsSuccessStatusCode(HttpStatusCode httpStatusCode)
+        {
+            return (int) httpStatusCode >= 200 && (int) httpStatusCode <= 299;
         }
     }
 }

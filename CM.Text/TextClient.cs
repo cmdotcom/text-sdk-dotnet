@@ -88,7 +88,8 @@ namespace CM.Text
 
                     return BusinessMessagingApi.GetTextApiResult(
                         await requestResult.Content.ReadAsStringAsync()
-                            .ConfigureAwait(false)
+                            .ConfigureAwait(false),
+                        requestResult.StatusCode
                     );
                 }
             }
@@ -123,7 +124,8 @@ namespace CM.Text
 
                     return BusinessMessagingApi.GetTextApiResult(
                         await requestResult.Content.ReadAsStringAsync()
-                            .ConfigureAwait(false)
+                            .ConfigureAwait(false),
+                        requestResult.StatusCode
                     );
                 }
             }

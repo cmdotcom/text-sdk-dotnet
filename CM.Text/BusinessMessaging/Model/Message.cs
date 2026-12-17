@@ -31,6 +31,20 @@ namespace CM.Text.BusinessMessaging.Model
         public Body Body { get; set; }
 
         /// <summary>
+        ///     Optional: The URL to which the status reports of this message are sent,
+        ///     instead of the status report URL configured on the account.
+        ///     For more information on status reports, see:
+        ///     https://developers.cm.com/messaging/docs/incoming-status-report
+        /// </summary>
+        /// <remarks>
+        ///     This only works when overriding the status report URL is enabled on your account.
+        ///     Contact CM.com support to enable it.
+        /// </remarks>
+        [JsonPropertyName("callbackUrl")]
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+        public string CallbackUrl { get; set; }
+
+        /// <summary>
         ///     The custom grouping field is an optional field that can be used to tag messages.
         ///     These tags are be used by CM products, like the Transactions API.
         ///     Applying custom grouping names to messages helps filter your messages.
